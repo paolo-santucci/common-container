@@ -146,11 +146,11 @@ Foglietto debug build, for example:
 adb install -r /run/host/var/home/$USER/airtight-home/foglietto/foglietto/androidApp/build/outputs/apk/debug/*.apk
 ```
 
-Letting an agent in a project container drive the emulator itself (adb over
-the network) means opening a port of the box to that container. It is not
-set up by default; if you do it, expose only the emulator's adb port
-(`5555`), never the adb server, the console (`5554`) or the gRPC port
-(`8554`).
+Agents do not drive this emulator. When they need to run the app (to take
+screenshots or run instrumented tests), they use the **headless emulator
+inside the project's container** ([guide](android-headless-emulator.md)),
+so nothing has to connect the project's container to this box. Do not open
+the box's adb or console ports to a project container instead.
 
 ## Android Studio
 
