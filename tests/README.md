@@ -54,7 +54,7 @@ home volume; accept the Android SDK licence yourself, in a terminal:
 
 ```bash
 podman build -f tests/android/Containerfile -t ccdroid .
-mkdir -p /tmp/ccdroid && touch /tmp/ccdroid/.ccdroid
+mkdir -p /tmp/ccdroid && touch /tmp/ccdroid/.ccdroid && git -C /tmp/ccdroid init -q
 podman run --rm -it --userns=keep-id:uid=1000,gid=1000 --device /dev/kvm \
     -v /tmp/ccdroid:/workspace:Z -v ccdroid-home:/home/dev \
     ccdroid ccdroid-bootstrap

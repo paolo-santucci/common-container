@@ -83,6 +83,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/ccdroid"
           touch "$RUNNER_TEMP/ccdroid/.ccdroid"
+          git -C "$RUNNER_TEMP/ccdroid" init -q
           sudo chown -R 1000:1000 "$RUNNER_TEMP/ccdroid"
 
       # Twice, with the same home: the second run must find everything in
