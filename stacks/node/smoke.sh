@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# shellcheck disable=SC2317,SC2329
+# shellcheck disable=SC2034,SC2317,SC2329
 #
 # stacks/node/smoke.sh — checks for Node.js installed by
 # stacks/node/install.sh.

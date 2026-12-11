@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Library: its functions are called by the scripts that source it.
-# shellcheck disable=SC2317,SC2329
+# Library: its functions and variables are used by the scripts that source it.
+# shellcheck disable=SC2034,SC2317,SC2329
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # stacks/gradle/smoke.sh — cc_gradle_smoke: the seeded Gradle distribution

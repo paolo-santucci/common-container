@@ -27,11 +27,18 @@ CC_ANDROID_PACKAGES=("platform-tools" "emulator")
 # against; a missing one is the "could not load the Qt platform plugin xcb"
 # failure.
 qt_xcb_links() {
-    local emu="$ANDROID_HOME/emulator" plugin missing
-    plugin="$emu/lib64/qt/plugins/platforms/libqxcb.so"
-    [[ -f "$plugin" ]] || { echo "no $plugin"; return 1; }
-    missing=$(LD_LIBRARY_PATH="$emu/lib64:$emu/lib64/qt/lib" ldd "$plugin" \
-        "$emu"/lib64/qt/lib/libQt*XcbQpa*.so* 2>/dev/null | grep 'not found' | sort -u)
+    local emu="$ANDROID_HOME/emulator" plugin libdirs missing
+    local -a qpa
+    # The layout changes between emulator releases: look for the plugin.
+    plugin=$(find "$emu" -name 'libqxcb.so*' -path '*/platforms/*' 2>/dev/null | head -n 1)
+    if [[ -z "$plugin" ]]; then
+        echo "no Qt xcb platform plugin (libqxcb.so) under $emu; platform plugins found:"
+        find "$emu" -path '*/platforms/*' 2>/dev/null | head -n 5
+        return 1
+    fi
+    libdirs=$(find "$emu" -name '*.so*' -printf '%h\n' 2>/dev/null | sort -u | paste -sd:)
+    mapfile -t qpa < <(find "$emu" -name 'libQt*XcbQpa.so*' 2>/dev/null)
+    missing=$(LD_LIBRARY_PATH="$libdirs" ldd "$plugin" "${qpa[@]}" 2>/dev/null | grep 'not found' | sort -u)
     [[ -z "$missing" ]] || { echo "$missing"; return 1; }
 }
 

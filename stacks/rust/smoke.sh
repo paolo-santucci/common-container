@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# shellcheck disable=SC2317,SC2329
+# shellcheck disable=SC2034,SC2317,SC2329
 #
 # stacks/rust/smoke.sh — checks for a toolchain installed by
 # stacks/rust/install.sh.

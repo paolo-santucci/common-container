@@ -34,6 +34,7 @@ cc_smoke_image() {
 
 cc_smoke_project() {
     command -v cargo >/dev/null 2>&1 || return 0
+    # shellcheck disable=SC2119 # no extra arguments
     cc_rust_project_smoke
     cc_check "cargo build" cargo build --quiet --offline
     if cc_level_at_least full; then

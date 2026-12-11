@@ -21,6 +21,7 @@ cc_is_checkout() { [[ -f "$1/.ccdemo" && -f "$1/Cargo.toml" ]]; }
 cc_project_steps() {
     if command -v cargo >/dev/null 2>&1; then
         cc_rust_toolchain_step
+        # shellcheck disable=SC2119 # no extra arguments
         cc_cargo_seed_step
     else
         cc_step "Rust"

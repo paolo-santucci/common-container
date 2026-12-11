@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # The *_works helpers are called through cc_check; shellcheck cannot see that.
-# shellcheck disable=SC2317,SC2329
+# shellcheck disable=SC2034,SC2317,SC2329
 #
 # lib/smoke.sh — the framework behind every `<project>-smoke-test`.
 # Sourced by the project's container/smoke-test.sh; see
