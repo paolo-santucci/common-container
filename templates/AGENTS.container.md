@@ -31,6 +31,12 @@ When you change the container:
   it is green on the pull request. Report the run; do not claim checks you
   did not run.
 
-Android apps are run on the emulator of the `android-dev-support` distrobox,
-not in this container: build the APK here, install it from the box with
-`adb install`. Never run this repository's scripts or builds in the box.
+Android apps: the user runs them on the windowed emulator of the
+`android-dev-support` distrobox. Never run this repository's scripts or
+builds in that box. If this image has `android-headless`
+(`container/common/docs/android-headless-emulator.md`), you run the app
+yourself on the headless emulator in this container:
+`android-headless start`, install the app, `android-headless screenshot
+FILE` to see the screen, `android-headless stop` when done. It needs
+`/dev/kvm`: if it is missing, say that the box must be recreated with
+`--kvm`.

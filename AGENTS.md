@@ -64,15 +64,22 @@ The project has this repository as a submodule in `container/common`.
 - **Rules change by pull request**, like code. When a rule changes, update
   RULES.md, the templates and AGENTS.md together.
 
-## android-dev-support
+## Android emulators
 
 [`images/android-dev-support`](images/android-dev-support) is a distrobox
-image for the Android emulator and Android Studio
-([guide](docs/android-dev-support.md)). The box is not a sandbox: only
-trusted Google binaries run there. Never run project code in it, and never
-start it with the host's network unless the user asks
+image for the windowed Android emulator and Android Studio
+([guide](docs/android-dev-support.md)), for the user. The box is not a
+sandbox: only trusted Google binaries run there. Never run project code in
+it, and never start it with the host's network unless the user asks
 (`--unshare-netns` is the default for a reason: the emulator's `10.0.2.2`
 reaches the host's `localhost`).
+
+Agents use the headless emulator of
+[`stacks/android-emulator`](stacks/android-emulator) instead
+([guide](docs/android-headless-emulator.md)): it runs inside the project's
+container, with `/dev/kvm`. Its weekly workflow
+(`.github/workflows/android-emulator.yml`) is how a broken emulator or
+system image release shows up: keep it green.
 
 ## Git
 

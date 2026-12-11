@@ -213,8 +213,9 @@ check passed.
 | `--project` | Also: the per-user things are **required**; the checkout is found, readable by git and writable; its pins match the image; dependencies resolve; a real build and the fast tests pass |
 | `--full` | Also what the project's CI runs (format, lint, the whole test suite, release builds) |
 
-A project may add flags for expensive optional checks (for example
-`--emulator`).
+A project may add flags for expensive optional checks;
+[stacks/android-emulator](stacks/android-emulator) adds `--emulator`,
+which boots the headless emulator ([section 14](#14-android-emulator)).
 
 ## 10. Environment profile
 
@@ -310,20 +311,30 @@ example with the bootstrap, and the link. When the container changes,
 
 ## 14. Android emulator
 
-Project images do not contain the Android emulator. A rootless,
-SELinux-confined container exposes no DRM primary node and no X server, so
-the emulator cannot use the GPU there and falls back to slow software
-rendering. Instead:
+There are two emulators, for two jobs. Neither is in an image: the
+Android SDK licence forbids it, so the bootstrap installs the emulator and
+its system image into the home after the licences are accepted.
 
-- the emulator and Android Studio run in the **`android-dev-support`**
-  distrobox ([docs/android-dev-support.md](docs/android-dev-support.md)),
-  created with its own home and its own network namespace;
-- the project's container builds the APK; `adb install` from the box
-  installs it;
-- only trusted Google binaries run in the box, never project code
-  (section 13).
+- **For you, with a window and the GPU:** the emulator and Android Studio
+  run in the **`android-dev-support`** distrobox
+  ([docs/android-dev-support.md](docs/android-dev-support.md)), created
+  with its own home and its own network namespace. A rootless,
+  SELinux-confined container exposes no DRM primary node and no X server,
+  so a windowed emulator there falls back to slow software rendering. The
+  project's container builds the APK and `adb install` from the box
+  installs it. Only trusted Google binaries run in the box, never project
+  code (section 13).
+- **For agents, without a window:** a project whose agents need to run the
+  app (screenshots, instrumented tests) uses
+  [stacks/android-emulator](stacks/android-emulator)
+  ([docs/android-headless-emulator.md](docs/android-headless-emulator.md)).
+  The emulator runs in the project's own container, created with
+  `/dev/kvm` (airtight-box `--kvm`), with software rendering, and is
+  driven with `android-headless start | screenshot | stop`. Its smoke test
+  must offer `--emulator` (a real boot and a screenshot), and the
+  project's CI must run it with KVM, including the weekly run.
 
-The Android SDK needed to **build** (platforms, build-tools, NDK) is still
+The Android SDK needed to **build** (platforms, build-tools, NDK) is
 installed in the project's container by the bootstrap
 ([stacks/android-sdk](stacks/android-sdk)).
 

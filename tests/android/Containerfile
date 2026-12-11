@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# tests/android/Containerfile — the ccdroid fixture image: Ubuntu 24.04 with
+# what a project needs to give its agents a headless Android emulator
+# (stacks/android-emulator). CI builds it, runs the bootstrap with KVM and
+# boots the emulator (.github/workflows/android-emulator.yml, tests/README.md).
+#
+# Not in the image, because the Android SDK licence forbids redistribution:
+# the SDK, the emulator, the system image. The bootstrap downloads them into
+# the home after the licences are accepted. Build context: the repository
+# root.
+#   podman build -f tests/android/Containerfile -t ccdroid .
+
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=Etc/UTC \
+    JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+
+# The JRE runs sdkmanager and avdmanager; the runtime script adds the
+# libraries the emulator loads.
+COPY install/ /usr/local/lib/common-container/install/
+RUN /usr/local/lib/common-container/install/base-ubuntu.sh openjdk-17-jre-headless \
+ && /usr/local/lib/common-container/install/android-emulator-runtime.sh \
+ && /usr/local/lib/common-container/install/user.sh
+
+COPY tests/android/container/profile.sh /tmp/profile.sh
+RUN /usr/local/lib/common-container/install/profile.sh ccdroid /tmp/profile.sh \
+ && rm /tmp/profile.sh
+
+COPY lib/ /usr/local/lib/common-container/lib/
+COPY stacks/ /usr/local/lib/common-container/stacks/
+COPY tests/android/container/bootstrap.sh  /usr/local/bin/ccdroid-bootstrap
+COPY tests/android/container/smoke-test.sh /usr/local/bin/ccdroid-smoke-test
+RUN ln -s /usr/local/lib/common-container/stacks/android-emulator/android-headless.sh \
+        /usr/local/bin/android-headless
+
+USER dev
+WORKDIR /workspace
+CMD ["bash", "-l"]

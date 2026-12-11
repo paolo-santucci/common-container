@@ -1,0 +1,138 @@
+name: Android headless emulator
+
+# Proves stacks/android-emulator end to end, the way an agent uses it:
+# builds the ccdroid fixture image (tests/android), runs its bootstrap in a
+# throwaway container with KVM, accepting the Android SDK licence for that
+# container only, then boots the emulator, takes a screenshot and stops it.
+# It also runs every week: the emulator and the system images change on
+# Google's side without a commit here. The screenshot is kept as an
+# artifact. Guide: docs/android-headless-emulator.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'stacks/android-emulator/**'
+      - 'stacks/android-sdk/**'
+      - 'install/**'
+      - 'lib/**'
+      - 'tests/android/**'
+      - '.github/workflows/android-emulator.yml'
+  pull_request:
+    paths:
+      - 'stacks/android-emulator/**'
+      - 'stacks/android-sdk/**'
+      - 'install/**'
+      - 'lib/**'
+      - 'tests/android/**'
+      - '.github/workflows/android-emulator.yml'
+  schedule:
+    - cron: '29 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: ccdroid:test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The SDK, the system image and the AVD take several GB.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build the fixture image
+        run: docker build -f tests/android/Containerfile -t "$IMAGE" .
+
+      # Without /dev/kvm the emulator cannot run: only warnings, unless a
+      # boot is asked for.
+      - name: Smoke test (image, no KVM)
+        run: docker run --rm "$IMAGE" ccdroid-smoke-test
+
+      - name: --emulator without KVM fails
+        run: |
+          if docker run --rm "$IMAGE" ccdroid-smoke-test --emulator; then
+            echo "--emulator passed without /dev/kvm" >&2
+            exit 1
+          fi
+
+      - name: Enable KVM for the test containers
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      # The fixture checkout, handed to uid 1000 as keep-id or airtight-box
+      # would; the home is a volume shared by the next steps.
+      - name: Prepare the checkout
+        run: |
+          mkdir "$RUNNER_TEMP/ccdroid"
+          touch "$RUNNER_TEMP/ccdroid/.ccdroid"
+          git -C "$RUNNER_TEMP/ccdroid" init -q
+          sudo chown -R 1000:1000 "$RUNNER_TEMP/ccdroid"
+
+      # Twice, with the same home: the second run must find everything in
+      # place (idempotent).
+      - name: Bootstrap with KVM (twice)
+        run: |
+          set -euo pipefail
+          for run in 1 2; do
+            docker run --rm --device /dev/kvm \
+              -v "$RUNNER_TEMP/ccdroid:/workspace" -v ccdroid-home:/home/dev \
+              "$IMAGE" \
+              ccdroid-bootstrap --non-interactive --accept-android-licenses --smoke-level project
+          done
+
+      - name: Smoke test with a boot (--project --emulator)
+        run: |
+          docker run --rm --device /dev/kvm \
+            -v "$RUNNER_TEMP/ccdroid:/workspace" -v ccdroid-home:/home/dev \
+            "$IMAGE" ccdroid-smoke-test --project --emulator
+
+      - name: android-headless, as an agent uses it
+        run: |
+          docker run --rm --device /dev/kvm \
+            -v "$RUNNER_TEMP/ccdroid:/workspace" -v ccdroid-home:/home/dev \
+            "$IMAGE" bash -lc '
+              set -eu
+              android-headless start
+              android-headless start        # already running: returns at once
+              android-headless status
+              echo "API level: $(adb -s emulator-5554 shell getprop ro.build.version.sdk)"
+              android-headless screenshot /workspace/screenshot.png
+              ls -l /workspace/screenshot.png
+              android-headless stop
+              if android-headless status; then
+                echo "still running after stop" >&2
+                exit 1
+              fi
+            '
+
+      - name: Emulator log
+        if: failure()
+        run: |
+          sudo cat /var/lib/docker/volumes/ccdroid-home/_data/.local/state/android-headless/emulator.log \
+            || echo "no emulator log"
+
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-emulator-screenshot
+          path: ${{ runner.temp }}/ccdroid/screenshot.png
+          if-no-files-found: ignore

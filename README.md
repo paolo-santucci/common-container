@@ -18,6 +18,8 @@ What the development containers of `paolo-santucci`'s projects share:
   project's container, its guide and its CI.
 - **Images useful to several projects**: [`android-dev-support`](docs/android-dev-support.md),
   a distrobox with the Android emulator and Android Studio.
+- **A headless Android emulator for agents**, inside the project's
+  container: [`stacks/android-emulator`](docs/android-headless-emulator.md).
 
 ## Use it in a project
 
@@ -63,6 +65,7 @@ lib/                        sourced by the project's scripts
   bootstrap.sh              the bootstrap framework
   smoke.sh                  the smoke-test framework
 stacks/<stack>/             install.sh (image), bootstrap.sh, smoke.sh
+                            (android-emulator: also the android-headless command)
 templates/                  files to copy into a project
 images/android-dev-support/ the Android emulator distrobox
 docs/                       guides
@@ -82,10 +85,11 @@ and calls its main function.
 | Entry point | `cc_bootstrap_main "$@"` | `cc_smoke_main "$@"` |
 
 Stack modules add steps and checks: `cc_android_sdk_step`,
-`cc_flutter_settings_step`, `cc_pub_seed_step`, `cc_rust_toolchain_step`,
-`cc_cargo_seed_step`, `cc_gradle_seed_step`; `cc_android_sdk_smoke`,
-`cc_flutter_smoke`, `cc_rust_smoke`, `cc_node_smoke`, `cc_gradle_smoke`.
-Each file documents its functions in its header.
+`cc_android_emulator_step`, `cc_flutter_settings_step`, `cc_pub_seed_step`,
+`cc_rust_toolchain_step`, `cc_cargo_seed_step`, `cc_gradle_seed_step`;
+`cc_android_sdk_smoke`, `cc_android_emulator_smoke`, `cc_flutter_smoke`,
+`cc_rust_smoke`, `cc_node_smoke`, `cc_gradle_smoke`. Each file documents its
+functions in its header.
 
 ## Changing this repository
 
@@ -97,6 +101,9 @@ Every change is a pull request with green CI:
   tests.
 - **android-dev-support image** builds, tests and publishes
   `ghcr.io/paolo-santucci/android-dev-support`.
+- **Android headless emulator** (`.github/workflows/android-emulator.yml`)
+  builds the [Android fixture](tests/README.md), installs the emulator with
+  KVM, boots it and takes a screenshot; also weekly.
 
 Projects pick changes up when Dependabot updates their submodule; their own
 CI then proves they still work. A change that breaks the frameworks' interface
