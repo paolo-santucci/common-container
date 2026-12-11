@@ -1,0 +1,81 @@
+name: CI
+
+# Lints every script, then builds the ccdemo fixture images (tests/) the way
+# RULES.md asks a project to build its image, and runs their bootstrap and
+# smoke tests: this is what proves the common library before projects pick
+# it up through their submodule.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n
+        run: |
+          set -euo pipefail
+          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -n1 bash -n
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          find . -name '*.sh' -not -path './.git/*' -print0 \
+            | xargs -0 shellcheck --external-sources --source-path=SCRIPTDIR --source-path=.
+      - name: Workflows and templates parse as YAML
+        run: |
+          set -euo pipefail
+          for f in .github/workflows/*.yml templates/*.yml; do
+            python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$f"
+          done
+
+  fixture:
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu, fedora]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the fixture image
+        run: docker build -f "tests/${{ matrix.distro }}/Containerfile" -t "ccdemo:${{ matrix.distro }}" .
+      - name: Smoke test (image)
+        run: docker run --rm "ccdemo:${{ matrix.distro }}" ccdemo-smoke-test
+      - name: No sudo for the development user
+        run: |
+          if docker run --rm "ccdemo:${{ matrix.distro }}" sudo -n true 2>/dev/null; then
+            echo "dev can use sudo" >&2
+            exit 1
+          fi
+      # The fixture stands in for a project checkout, handed to uid 1000 as
+      # keep-id or airtight-box would. Run twice: the bootstrap is idempotent.
+      - name: Bootstrap and full smoke test (twice)
+        run: |
+          set -euo pipefail
+          cp -r tests/fixture "$RUNNER_TEMP/ccdemo"
+          git -C "$RUNNER_TEMP/ccdemo" init -q
+          sudo chown -R 1000:1000 "$RUNNER_TEMP/ccdemo"
+          for run in 1 2; do
+            docker run --rm \
+              -v "$RUNNER_TEMP/ccdemo:/workspace" -v ccdemo-home:/home/dev \
+              "ccdemo:${{ matrix.distro }}" \
+              ccdemo-bootstrap --non-interactive --smoke-level full
+          done
+      - name: Unknown options are refused
+        run: |
+          if docker run --rm "ccdemo:${{ matrix.distro }}" ccdemo-bootstrap --no-such-option; then
+            echo "an unknown option was accepted" >&2
+            exit 1
+          fi

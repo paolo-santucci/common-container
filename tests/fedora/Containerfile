@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# tests/fedora/Containerfile — the ccdemo fixture image on Fedora 44: the
+# common packages, the user and the frameworks, without a toolchain (the
+# fixture's smoke test then only warns about Rust). Build context: the
+# repository root.
+
+FROM docker.io/library/fedora:44
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=Etc/UTC
+
+COPY install/ /usr/local/lib/common-container/install/
+RUN /usr/local/lib/common-container/install/base-fedora.sh \
+ && /usr/local/lib/common-container/install/user.sh
+
+COPY tests/fixture/container/profile.sh /tmp/profile.sh
+RUN /usr/local/lib/common-container/install/profile.sh ccdemo /tmp/profile.sh \
+ && rm /tmp/profile.sh
+
+USER dev
+
+COPY lib/ /usr/local/lib/common-container/lib/
+COPY stacks/ /usr/local/lib/common-container/stacks/
+COPY tests/fixture/container/bootstrap.sh  /usr/local/bin/ccdemo-bootstrap
+COPY tests/fixture/container/smoke-test.sh /usr/local/bin/ccdemo-smoke-test
+
+WORKDIR /workspace
+CMD ["bash", "-l"]

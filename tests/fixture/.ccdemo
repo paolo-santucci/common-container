@@ -1,0 +1,2 @@
+Marker file: this directory is the ccdemo fixture project used by the
+common-container tests (tests/ubuntu, tests/fedora). See tests/README.md.

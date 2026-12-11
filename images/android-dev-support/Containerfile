@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# images/android-dev-support/Containerfile — the distrobox image that runs
+# the Android emulator and Android Studio on the host's desktop, with the
+# GPU. Published as ghcr.io/paolo-santucci/android-dev-support by
+# .github/workflows/android-dev-support.yml; guide: docs/android-dev-support.md.
+#
+# Development containers (airtight-box) build the apps; this box only runs
+# trusted Google binaries (emulator, adb, Android Studio). Never run a
+# project's code here: distrobox is not a sandbox (RULES.md, "Android
+# emulator").
+#
+# What may be redistributed is here: the libraries the emulator and its
+# Qt (xcb) front end load, Mesa, Vulkan, the JDK sdkmanager needs, and the
+# common developer tools. The Android SDK, the emulator, the system images
+# and Android Studio are not: android-dev-support-bootstrap downloads them
+# into the box's home after the user accepts the Android SDK licence.
+#
+# Base: toolbx's Ubuntu 24.04 image, which already has what distrobox
+# expects (sudo, locales, ...). Build context: the repository root.
+#   podman build -f images/android-dev-support/Containerfile -t android-dev-support .
+
+FROM quay.io/toolbx/ubuntu-toolbox:24.04
+
+LABEL org.opencontainers.image.title="android-dev-support" \
+      org.opencontainers.image.description="Distrobox image for the Android emulator and Android Studio (SDK installed by the bootstrap)" \
+      org.opencontainers.image.source="https://github.com/paolo-santucci/common-container" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      com.github.containers.toolbox="true"
+
+ENV LANG=C.UTF-8 \
+    DEBIAN_FRONTEND=noninteractive
+
+# The common developer tools (RULES.md), then the emulator's runtime:
+#   - its own libraries and Mesa (GL and Vulkan, for -gpu host)
+#   - the X11/xcb libraries its bundled Qt needs (it has no Wayland plugin)
+#   - openjdk-17-jre-headless for sdkmanager and avdmanager
+#   - mesa-utils / vulkan-tools to check which GPU is used
+COPY install/ /tmp/cc-install/
+RUN /tmp/cc-install/base-ubuntu.sh \
+        openjdk-17-jre-headless mesa-utils vulkan-tools \
+        libpulse0 libnss3 libasound2t64 libdrm2 libgbm1 libegl1 libgl1 libgl1-mesa-dri \
+        libvulkan1 mesa-vulkan-drivers \
+        libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxkbfile1 \
+        libxrandr2 libxtst6 libxext6 libsm6 libice6 libfontconfig1 libdbus-1-3 \
+        libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+        libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-util1 \
+        libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 \
+ && rm -rf /tmp/cc-install
+
+# The common library and the Android SDK module, then this image's scripts.
+COPY lib/ /usr/local/lib/common-container/lib/
+COPY stacks/android-sdk/ /usr/local/lib/common-container/stacks/android-sdk/
+COPY images/android-dev-support/profile.sh /etc/profile.d/10-android-dev-support.sh
+COPY images/android-dev-support/bootstrap.sh /usr/local/bin/android-dev-support-bootstrap
+COPY images/android-dev-support/smoke-test.sh /usr/local/bin/android-dev-support-smoke-test
+COPY images/android-dev-support/android-emulator.sh /usr/local/bin/android-emulator
+RUN chmod 0644 /etc/profile.d/10-android-dev-support.sh \
+ && chmod 0755 /usr/local/bin/android-dev-support-bootstrap \
+        /usr/local/bin/android-dev-support-smoke-test /usr/local/bin/android-emulator

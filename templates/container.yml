@@ -1,0 +1,159 @@
+name: Container image
+
+# Build the development image from container/Containerfile, prove it is
+# healthy, and publish it to GitHub Container Registry:
+#
+#   ghcr.io/<owner>/@PROJECT@:latest        default branch
+#   ghcr.io/<owner>/@PROJECT@:sha-<short>   every published build
+#   ghcr.io/<owner>/@PROJECT@:YYYYMMDD      weekly scheduled rebuild
+#
+# Nothing is pushed unless every smoke test passes; pull requests build and
+# test but never push. Licences the bootstrap needs are accepted only inside
+# the throwaway test containers, never for the published image.
+# Rules: container/common/RULES.md, section 11. Guide: CONTAINER.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'container/**'
+      - '.dockerignore'
+      - '.gitmodules'
+      - '.github/workflows/container.yml'
+      # TODO: the manifests the image seeds (Cargo.lock, pubspec.lock, ...)
+  pull_request:
+    branches: [main]
+    paths:
+      - 'container/**'
+      - '.dockerignore'
+      - '.gitmodules'
+      - '.github/workflows/container.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      full_check:
+        description: 'Also run the full smoke level (what CI runs) inside the image.'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      # Only main (push, schedule, dispatch) publishes. Scheduled events carry
+      # no repository payload, so the branch is compared directly.
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      TEST_TAG: '@PROJECT@:test'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Lint container scripts
+        # -x follows the frameworks the scripts source from the submodule.
+        run: shellcheck -x --source-path=container/common container/*.sh
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # GHCR image names must be lowercase; repository owners need not be.
+      - name: Resolve image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "name=ghcr.io/${OWNER,,}/@PROJECT@" >> "$GITHUB_OUTPUT"
+
+      # Third-party actions are pinned to full commit SHAs.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=schedule,pattern={{date 'YYYYMMDD'}}
+
+      # Build once into the local engine, so the smoke tests run against the
+      # exact image that is pushed afterwards (the push reuses the cache).
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: container/Containerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.TEST_TAG }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=container
+          cache-to: type=gha,scope=container,mode=max
+
+      - name: Report image size
+        run: |
+          docker image ls "$TEST_TAG" --format 'Image size: {{.Size}}'
+
+      - name: Smoke test (image)
+        run: docker run --rm "$TEST_TAG" @PROJECT@-smoke-test
+
+      # The checkout is handed to uid 1000 (the image's user) first; on a
+      # developer machine --userns=keep-id or airtight-box does that.
+      - name: Smoke test (bootstrap + project)
+        env:
+          FULL_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.full_check }}
+        run: |
+          set -euo pipefail
+          sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
+          level=project
+          [ "$FULL_CHECK" = "true" ] && level=full
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            "$TEST_TAG" \
+            @PROJECT@-bootstrap --non-interactive --smoke-level "$level"
+
+      - name: Return checkout ownership to the runner
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish image
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: container/Containerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=container
