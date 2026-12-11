@@ -1,0 +1,5 @@
+# The images built from this repository (tests/*, images/*) take their
+# files from the repository root; history and editor state never go in.
+.git
+.github
+**/*.swp

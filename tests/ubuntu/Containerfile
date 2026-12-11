@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# tests/ubuntu/Containerfile — the ccdemo fixture image on Ubuntu 24.04,
+# built the way RULES.md asks a project to build its image. CI builds it and
+# runs its bootstrap and smoke test (tests/README.md). Build context: the
+# repository root, with tests/fixture standing in for a project checkout.
+
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=Etc/UTC
+
+COPY install/ /usr/local/lib/common-container/install/
+RUN /usr/local/lib/common-container/install/base-ubuntu.sh build-essential \
+ && /usr/local/lib/common-container/install/user.sh \
+        --dir /opt/rustup --dir /opt/cargo --dir /opt/cargo-seed
+
+ENV RUSTUP_HOME=/opt/rustup \
+    PATH=/opt/cargo/bin:${PATH}
+
+COPY tests/fixture/container/profile.sh /tmp/profile.sh
+RUN /usr/local/lib/common-container/install/profile.sh ccdemo /tmp/profile.sh \
+ && rm /tmp/profile.sh
+
+USER dev
+
+COPY --chown=1000:1000 stacks/rust/install.sh /tmp/rust-install.sh
+RUN /tmp/rust-install.sh --toolchain stable --component rustfmt \
+ && rm /tmp/rust-install.sh
+
+COPY --chown=1000:1000 stacks/rust/cargo-seed.sh /tmp/cargo-seed.sh
+COPY --chown=1000:1000 tests/fixture/Cargo.toml /tmp/cargo-warmup/Cargo.toml
+RUN mkdir /tmp/cargo-warmup/src \
+ && printf 'fn main() {}\n' > /tmp/cargo-warmup/src/main.rs \
+ && /tmp/cargo-seed.sh /tmp/cargo-warmup \
+ && rm -rf /tmp/cargo-warmup /tmp/cargo-seed.sh
+
+COPY lib/ /usr/local/lib/common-container/lib/
+COPY stacks/ /usr/local/lib/common-container/stacks/
+COPY tests/fixture/container/bootstrap.sh  /usr/local/bin/ccdemo-bootstrap
+COPY tests/fixture/container/smoke-test.sh /usr/local/bin/ccdemo-smoke-test
+
+WORKDIR /workspace
+CMD ["bash", "-l"]

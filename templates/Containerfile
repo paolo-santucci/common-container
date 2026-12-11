@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: @SPDX@
+#
+# container/Containerfile — the @TITLE@ development image.
+#
+# Published by .github/workflows/container.yml as
+#   ghcr.io/paolo-santucci/@PROJECT@
+# and documented in CONTAINER.md. Rules: container/common/RULES.md.
+#
+# Everything that may be redistributed is installed here:
+#   - the common developer tools (vim, gh, git, git-filter-repo, ripgrep,
+#     just, ...) from container/common/install
+#   - TODO: the project's toolchains and libraries, one line each
+#   - a non-root user `dev` (uid/gid 1000), without sudo
+#
+# NOT here, installed by @PROJECT@-bootstrap instead: TODO (what cannot be
+# redistributed, and why).
+#
+# Build context is the REPOSITORY ROOT; .dockerignore lets only what the
+# image needs through:
+#   podman build -f container/Containerfile -t @PROJECT@ .
+
+FROM docker.io/library/ubuntu:24.04
+
+LABEL org.opencontainers.image.title="@PROJECT@" \
+      org.opencontainers.image.description="@DESCRIPTION@" \
+      org.opencontainers.image.source="https://github.com/paolo-santucci/@PROJECT@" \
+      org.opencontainers.image.licenses="@SPDX@"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=Etc/UTC
+
+# ---------------------------------------------------------------------------
+# System packages: the common set plus the project's (TODO), then the user
+# and the directories its toolchains and seeds go into.
+# ---------------------------------------------------------------------------
+COPY container/common/install/ /usr/local/lib/common-container/install/
+RUN /usr/local/lib/common-container/install/base-ubuntu.sh \
+        build-essential \
+ && /usr/local/lib/common-container/install/user.sh \
+        --dir /opt/rustup --dir /opt/cargo --dir /opt/cargo-seed
+
+# Toolchain locations (example: Rust, see container/common/stacks/rust).
+ENV RUSTUP_HOME=/opt/rustup \
+    PATH=/opt/cargo/bin:${PATH}
+
+COPY container/profile.sh /tmp/profile.sh
+RUN /usr/local/lib/common-container/install/profile.sh @PROJECT@ /tmp/profile.sh \
+ && rm /tmp/profile.sh
+
+USER dev
+
+# ---------------------------------------------------------------------------
+# Toolchains, installed as dev. Copy each stack installer on its own, so a
+# change elsewhere in container/common does not rebuild this layer.
+# ---------------------------------------------------------------------------
+COPY --chown=1000:1000 container/common/stacks/rust/install.sh /tmp/rust-install.sh
+COPY --chown=1000:1000 rust-toolchain.toml /tmp/rust-toolchain.toml
+RUN /tmp/rust-install.sh --toolchain-file /tmp/rust-toolchain.toml \
+        --component rustfmt --component clippy \
+ && rm /tmp/rust-install.sh /tmp/rust-toolchain.toml
+
+# ---------------------------------------------------------------------------
+# Seeds: download caches the bootstrap copies into the user's home.
+# ---------------------------------------------------------------------------
+COPY --chown=1000:1000 container/common/stacks/rust/cargo-seed.sh /tmp/cargo-seed.sh
+COPY --chown=1000:1000 Cargo.toml Cargo.lock /tmp/cargo-warmup/
+RUN mkdir /tmp/cargo-warmup/src \
+ && touch /tmp/cargo-warmup/src/lib.rs \
+ && /tmp/cargo-seed.sh /tmp/cargo-warmup --locked \
+ && rm -rf /tmp/cargo-warmup /tmp/cargo-seed.sh
+
+# ---------------------------------------------------------------------------
+# The common library and the project's scripts, last: editing them never
+# rebuilds the layers above.
+# ---------------------------------------------------------------------------
+COPY container/common/lib/ /usr/local/lib/common-container/lib/
+COPY container/common/stacks/ /usr/local/lib/common-container/stacks/
+COPY container/bootstrap.sh  /usr/local/bin/@PROJECT@-bootstrap
+COPY container/smoke-test.sh /usr/local/bin/@PROJECT@-smoke-test
+
+WORKDIR /workspace
+CMD ["bash", "-l"]

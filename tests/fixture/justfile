@@ -1,0 +1,3 @@
+# The fixture's recipes; the smoke test runs `just run` at --full level.
+run:
+    cargo run --quiet

@@ -1,0 +1,22 @@
+# Build context for container/Containerfile is the repository root, but the
+# image only needs what is listed here. Sources, .git, build output and
+# secrets never reach the builder. Podman reads this file too.
+**
+!container/
+container/**
+!container/Containerfile
+!container/bootstrap.sh
+!container/smoke-test.sh
+!container/profile.sh
+!container/common/
+container/common/**
+!container/common/install/
+!container/common/install/**
+!container/common/lib/
+!container/common/lib/**
+!container/common/stacks/
+!container/common/stacks/**
+# The project's manifests the seeds need (example: Rust).
+!rust-toolchain.toml
+!Cargo.toml
+!Cargo.lock

@@ -1,0 +1,137 @@
+name: android-dev-support image
+
+# Builds the android-dev-support distrobox image, proves it works, and
+# publishes it to GitHub Container Registry:
+#
+#   ghcr.io/<owner>/android-dev-support:latest        main
+#   ghcr.io/<owner>/android-dev-support:sha-<short>   every published build
+#   ghcr.io/<owner>/android-dev-support:YYYYMMDD      weekly rebuild
+#
+# The test runs the bootstrap in a throwaway container as an ordinary user,
+# with KVM, accepting the Android SDK licence for that container only: it
+# installs the command-line tools, platform-tools and the emulator (no
+# system image, no Android Studio), then the smoke test checks that the
+# emulator and its Qt front end find every library the image provides.
+# Nothing is pushed unless every step passes. Guide: docs/android-dev-support.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'images/android-dev-support/**'
+      - 'install/**'
+      - 'lib/**'
+      - 'stacks/android-sdk/**'
+      - '.github/workflows/android-dev-support.yml'
+  pull_request:
+    paths:
+      - 'images/android-dev-support/**'
+      - 'install/**'
+      - 'lib/**'
+      - 'stacks/android-sdk/**'
+      - '.github/workflows/android-dev-support.yml'
+  schedule:
+    - cron: '47 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-dev-support-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      TEST_TAG: android-dev-support:test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Lint the image scripts
+        run: shellcheck --external-sources --source-path=. images/android-dev-support/*.sh
+
+      - name: Resolve image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "name=ghcr.io/${OWNER,,}/android-dev-support" >> "$GITHUB_OUTPUT"
+
+      # Third-party actions are pinned to full commit SHAs.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=schedule,pattern={{date 'YYYYMMDD'}}
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: images/android-dev-support/Containerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.TEST_TAG }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=android-dev-support
+          cache-to: type=gha,scope=android-dev-support,mode=max
+
+      - name: Report image size
+        run: |
+          docker image ls "$TEST_TAG" --format 'Image size: {{.Size}}'
+
+      - name: Enable KVM for the test container
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # distrobox creates the host user in the box; here an ordinary user
+      # stands in for it.
+      - name: Smoke test (image) and bootstrap
+        run: |
+          docker run --rm --device /dev/kvm "$TEST_TAG" bash -euc '
+            useradd -m -s /bin/bash tester
+            su - tester -c "android-dev-support-smoke-test"
+            su - tester -c "android-dev-support-bootstrap --non-interactive \
+                --accept-android-licenses --no-system-images --no-studio"
+          '
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish image
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: images/android-dev-support/Containerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=android-dev-support
