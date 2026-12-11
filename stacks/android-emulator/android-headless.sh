@@ -120,10 +120,27 @@ cmd_start() {
         sleep 3
         waited=$((waited + 3))
     done
-    # A booted emulator can still show the lock screen.
-    "$adb" -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
     note "booted in about ${waited}s"
+    show_home
     echo "$serial"
+}
+
+# show_home: wake the screen, dismiss the lock screen, then wait (up to a
+# minute) for a window to have the focus: right after the boot the screen
+# stays black until the launcher draws, and a screenshot would show nothing.
+show_home() {
+    local i out
+    "$adb" -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    "$adb" -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    for ((i = 0; i < 30; i++)); do
+        # Captured first: grep -q on a pipe would kill adb with SIGPIPE.
+        out=$("$adb" -s "$serial" shell dumpsys window 2>/dev/null)
+        if [[ "$out" == *"mCurrentFocus=Window{"* ]]; then
+            return 0
+        fi
+        sleep 2
+    done
+    note "no window has the focus yet: a screenshot may still be black"
 }
 
 cmd_status() {

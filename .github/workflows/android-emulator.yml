@@ -115,6 +115,7 @@ jobs:
               android-headless status
               echo "API level: $(adb -s emulator-5554 shell getprop ro.build.version.sdk)"
               android-headless screenshot /workspace/screenshot.png
+              ls -l /workspace/screenshot.png
               android-headless stop
               if android-headless status; then
                 echo "still running after stop" >&2

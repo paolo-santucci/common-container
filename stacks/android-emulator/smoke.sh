@@ -58,22 +58,51 @@ cc_android_emulator_libraries() {
     fi
 }
 
-# cc_android_emulator_png FILE: FILE is a PNG with a non-empty picture.
+# cc_android_emulator_png FILE: prints "WIDTHxHEIGHT, N distinct bytes" for
+# a PNG; fails when FILE is not a PNG. N counts the distinct byte values of
+# the decompressed (still filtered) image data: a blank screen, one colour
+# everywhere, has only a handful.
 cc_android_emulator_png() {
-    local magic width height
-    [[ -s "$1" ]] || { echo "$1 is empty"; return 1; }
-    magic=$(head -c 8 "$1" | od -An -tx1 | tr -d ' \n')
-    [[ "$magic" == 89504e470d0a1a0a ]] || { echo "$1 is not a PNG"; return 1; }
-    # The IHDR chunk: width and height, big-endian, at bytes 16 and 20.
-    width=$((16#$(od -An -tx1 -j16 -N4 "$1" | tr -d ' \n')))
-    height=$((16#$(od -An -tx1 -j20 -N4 "$1" | tr -d ' \n')))
-    echo "PNG ${width}x${height}"
-    ((width > 0 && height > 0))
+    python3 - "$1" <<'PY'
+import struct, sys, zlib
+data = open(sys.argv[1], "rb").read()
+if data[:8] != b"\x89PNG\r\n\x1a\n":
+    sys.exit(f"{sys.argv[1]} is not a PNG")
+width, height = struct.unpack(">II", data[16:24])
+pos, idat = 8, b""
+while pos + 8 <= len(data):
+    (size,) = struct.unpack(">I", data[pos:pos + 4])
+    if data[pos + 4:pos + 8] == b"IDAT":
+        idat += data[pos + 8:pos + 8 + size]
+    pos += 12 + size
+print(f"{width}x{height}, {len(set(zlib.decompress(idat)))} distinct bytes")
+PY
+}
+
+# cc_android_emulator_screen_shown FILE: a screenshot of the emulator shows
+# something. Right after the boot the screen can still be black for a few
+# seconds: retry for up to a minute.
+cc_android_emulator_screen_shown() {
+    local file="$1" info distinct tries
+    for ((tries = 0; tries < 12; tries++)); do
+        if android-headless screenshot "$file" >/dev/null 2>&1 \
+            && info=$(cc_android_emulator_png "$file" 2>&1); then
+            distinct=${info##*, }
+            distinct=${distinct%% *}
+            if ((distinct > 16)); then
+                echo "$info"
+                return 0
+            fi
+        fi
+        sleep 5
+    done
+    echo "the screen stayed blank (last screenshot: ${info:-none})"
+    return 1
 }
 
 # cc_android_emulator_boot_test: start, screenshot, stop, as an agent would.
 cc_android_emulator_boot_test() {
-    local shot="$CC_WORK/android-headless.png" was_running=0
+    local shot="$CC_WORK/android-headless.png" was_running=0 info
     if android-headless status >/dev/null 2>&1; then
         was_running=1
         cc_warn "the emulator was already running: the boot test uses it and leaves it running"
@@ -83,7 +112,11 @@ cc_android_emulator_boot_test() {
     fi
     cc_check "android-headless status reports it booted" android-headless status
     cc_check "android-headless screenshot saves a PNG" android-headless screenshot "$shot"
-    cc_check "the screenshot has a picture" cc_android_emulator_png "$shot"
+    if info=$(cc_android_emulator_screen_shown "$shot"); then
+        cc_ok "the screenshot shows the screen ($info)"
+    else
+        cc_bad "screenshot" "the screenshot is blank: $info"
+    fi
     if ((was_running == 0)); then
         cc_check "android-headless stop" android-headless stop
     fi
