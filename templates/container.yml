@@ -20,7 +20,10 @@ on:
       - '.dockerignore'
       - '.gitmodules'
       - '.github/workflows/container.yml'
-      # TODO: the manifests the image seeds (Cargo.lock, pubspec.lock, ...)
+      # TODO: the toolchain pins the Containerfile installs from
+      # (rust-toolchain.toml, .flutter-version, gradle-wrapper.properties).
+      # Never sources, scripts or manifests copied only for a seed: the
+      # application changing does not rebuild the image; the weekly run does.
   pull_request:
     branches: [main]
     paths:
@@ -28,6 +31,7 @@ on:
       - '.dockerignore'
       - '.gitmodules'
       - '.github/workflows/container.yml'
+      # TODO: the same toolchain pins as above.
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:

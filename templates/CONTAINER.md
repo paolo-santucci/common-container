@@ -200,6 +200,12 @@ Then use `localhost/@PROJECT@` instead of `ghcr.io/paolo-santucci/@PROJECT@:late
 | Weekly schedule | yes | `latest`, `sha-<commit>`, `YYYYMMDD` |
 | Manual run (**Actions → Container image → Run workflow**) | yes | when run on `main` |
 
+The image is about the environment, not the application: a change to the
+sources, to a manifest or lockfile, or to a script outside `container/`
+does not start the workflow. The seeds the image carries catch up at the
+weekly rebuild; until then the bootstrap and the package manager fetch what
+is missing.
+
 Every run lints the scripts in `container/`, executes the image smoke test,
 then the bootstrap and the `--project` smoke test against the checkout. A
 manual run can also tick *full_check*. Nothing is published unless every
