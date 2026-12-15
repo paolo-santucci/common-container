@@ -184,6 +184,7 @@ image` workflow.
 | `the emulator is not installed in …` | Run `<project>-bootstrap` in a box created with `--kvm` |
 | `several AVDs (…): name one, or set ANDROID_HEADLESS_AVD` | `android-headless start <avd>`, or export `ANDROID_HEADLESS_AVD` |
 | `the emulator exited before Android booted` | Read the log it prints; `emulator -accel-check` tells whether KVM works; too little memory (`--memory`) or too few processes (`--pids`) also kill it |
+| The emulator boots, then dies with `Segmentation fault` (exit 139) | The emulator's own tcmalloc recursing with NVIDIA's driver, in a box given an NVIDIA GPU. `android-headless` preloads glibc's allocator against it; if you start the emulator yourself, put `LD_PRELOAD=/lib/x86_64-linux-gnu/libc.so.6` in front ([details](android-dev-support.md#the-emulator-crashes-a-few-seconds-after-booting)). `ANDROID_EMULATOR_KEEP_TCMALLOC=1` turns the preload off |
 | `Android did not boot within 600s` | A slow first boot: `android-headless start --timeout 1200` |
 | Smoke test `libraries not found: …` | The image lacks a runtime package: add it to `install/android-emulator-runtime.sh` |
 | `Running multiple emulators with the same AVD` | Another emulator uses the AVD: `android-headless stop`, or stop the other one. Stale locks are cleared by `start` when no emulator runs |

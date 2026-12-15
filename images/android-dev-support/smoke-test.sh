@@ -81,7 +81,9 @@ cc_smoke_image() {
     studio="$HOME/.local/share/android-studio"
     if [[ -f "$studio/.cc-version" ]]; then
         cc_ok "Android Studio $(cat "$studio/.cc-version") in $studio"
-        if [[ -x "$HOME/.local/bin/android-studio" ]]; then
+        if [[ -L "$HOME/.local/bin/android-studio" ]]; then
+            cc_warn "android-studio is the old symlink, without the emulator crash fix: run android-dev-support-bootstrap"
+        elif [[ -x "$HOME/.local/bin/android-studio" ]]; then
             cc_ok "launcher: android-studio"
         else
             cc_warn "no android-studio launcher in ~/.local/bin: run android-dev-support-bootstrap"

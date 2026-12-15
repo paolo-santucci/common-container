@@ -126,8 +126,52 @@ android-emulator phone-api36 -- -wipe-data
 ```
 
 `android-emulator` adds `-gpu host` and `-no-metrics` to
-`$ANDROID_HOME/emulator/emulator`. You can also run the emulator directly, or
-from Android Studio's Device Manager.
+`$ANDROID_HOME/emulator/emulator`, and preloads glibc's allocator (see
+[The emulator crashes a few seconds after booting](#the-emulator-crashes-a-few-seconds-after-booting)).
+The `android-studio` launcher preloads it too, so the emulators Android
+Studio's Device Manager starts get it. If you run
+`$ANDROID_HOME/emulator/emulator` yourself, add
+`LD_PRELOAD=/lib/x86_64-linux-gnu/libc.so.6` in front.
+
+### The emulator crashes a few seconds after booting
+
+On a box created with `--nvidia`, the emulator boots (`Boot completed in
+~15 s` in its log), then dies without an error of its own: run in a terminal,
+it ends with `Segmentation fault (core dumped)`, exit code 139. This happens
+even without `android-emulator --nvidia`, because the Vulkan loader still
+loads NVIDIA's driver.
+
+The cause is the emulator's own allocator, `libtcmalloc_minimal`. When a new
+render thread starts, the dynamic loader allocates that thread's
+thread-local storage through `realloc`, which goes to tcmalloc. tcmalloc
+needs its per-thread cache, which lives in thread-local storage, so it calls
+the loader again, and the two call each other until the stack overflows. The
+loop needs a library with large dynamic TLS in the process, which NVIDIA's
+GL/Vulkan driver is. The core dump shows it (on the host:
+`coredumpctl info -1 --no-pager`): `tc_realloc`,
+`tcmalloc::ThreadCache::CreateCacheIfNecessary()` and `ld-linux-x86-64.so.2`
+repeating.
+
+`android-emulator`, `android-studio` and `android-headless` start the
+emulator with glibc's `libc.so.6` in `LD_PRELOAD`, so `malloc` and `realloc`
+resolve to glibc's allocator instead of tcmalloc, and the loop cannot start.
+tcmalloc is only a speed optimisation: expect no visible difference. With
+the preload the emulator stays up on the NVIDIA GPU
+(`Selecting Vulkan device: NVIDIA …` in its `-verbose` output).
+
+- `ANDROID_EMULATOR_KEEP_TCMALLOC=1` turns the preload off, for instance to
+  check whether a newer emulator has fixed tcmalloc.
+- If NVIDIA still misbehaves, render on the integrated GPU by keeping the
+  NVIDIA libraries out of the process (Intel shown; for AMD use
+  `radeon_icd.json`):
+
+  ```bash
+  export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json
+  export VK_ICD_FILENAMES=$VK_DRIVER_FILES
+  export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+  export __GLX_VENDOR_LIBRARY_NAME=mesa
+  android-emulator
+  ```
 
 ## Install an app built in a project container
 
@@ -199,6 +243,8 @@ bootstrap installs is a warning until it is there.
 | Symptom | Fix |
 | --- | --- |
 | `Could not load the Qt platform plugin "xcb"` | A library is missing: `android-dev-support-smoke-test` names it (check "the Qt xcb plugin finds all its libraries"); add the package to the Containerfile |
+| The emulator boots, then dies: `Segmentation fault (core dumped)`, exit 139 | The emulator's tcmalloc with NVIDIA's driver: start it with `android-emulator` or `android-studio`, which preload glibc's allocator ([details](#the-emulator-crashes-a-few-seconds-after-booting)) |
+| `adb devices` shows `unauthorized` | A Google Play system image asks before allowing debugging: accept **Allow USB debugging?** on the emulator's screen (tick **Always allow from this computer**). The key is `~/.android/adbkey` in the box. The AVDs the bootstrap creates use `google_apis` images, which do not ask |
 | `OpenGL renders on the CPU (llvmpipe)` | The box does not see the GPU driver: for NVIDIA recreate the box with `--nvidia`; for Intel/AMD check `/dev/dri` in the box |
 | `GlxEngine… Failed to open display` | No `DISPLAY` in this shell: start from a terminal of your graphical session |
 | `/dev/kvm is missing` / not usable | Enable virtualisation in the firmware; on the host, `ls -l /dev/kvm` must allow your user |

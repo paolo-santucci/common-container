@@ -20,7 +20,8 @@
 #
 # Environment: ANDROID_HOME (default ~/Android/Sdk), ANDROID_HEADLESS_AVD,
 # ANDROID_HEADLESS_PORT (console port, even, default 5554: serial
-# emulator-5554), ANDROID_HEADLESS_GPU (default swiftshader_indirect).
+# emulator-5554), ANDROID_HEADLESS_GPU (default swiftshader_indirect),
+# ANDROID_EMULATOR_KEEP_TCMALLOC=1 (do not preload glibc's allocator).
 # The log is in ~/.local/state/android-headless/emulator.log.
 set -uo pipefail
 
@@ -36,7 +37,22 @@ log="$state/emulator.log"
 die()  { printf 'android-headless: %s\n' "$*" >&2; exit 1; }
 note() { printf 'android-headless: %s\n' "$*" >&2; }
 
-usage() { sed -n '4,24p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# The emulator links its own tcmalloc, which recurses until the stack
+# overflows when a library with large dynamic TLS (NVIDIA's GL/Vulkan driver)
+# is loaded: the emulator boots, then dies with SIGSEGV a few seconds later.
+# Preloading glibc makes malloc and realloc resolve to glibc's allocator,
+# which avoids it (docs/android-headless-emulator.md, "Troubleshooting").
+# ANDROID_EMULATOR_KEEP_TCMALLOC=1 turns the preload off.
+glibc_preload() {
+    local libc
+    [[ "${ANDROID_EMULATOR_KEEP_TCMALLOC:-0}" == 1 ]] && return 0
+    libc="/lib/$(uname -m)-linux-gnu/libc.so.6"
+    [[ -e "$libc" ]] || return 0
+    case ":${LD_PRELOAD:-}:" in *":$libc:"*) return 0 ;; esac
+    export LD_PRELOAD="$libc${LD_PRELOAD:+:$LD_PRELOAD}"
+}
 
 # running: the emulator this command started is alive.
 running() {
@@ -98,10 +114,14 @@ cmd_start() {
         fi
         "$adb" start-server >/dev/null 2>&1 || die "adb could not start its server"
         # setsid: the emulator outlives the terminal or agent that started it.
-        setsid "$emulator" -avd "$avd" -port "$port" -no-window -no-audio \
-            -no-boot-anim -no-metrics -no-snapshot-save \
-            -gpu "${ANDROID_HEADLESS_GPU:-swiftshader_indirect}" "${extra[@]}" \
-            >"$log" 2>&1 </dev/null &
+        # The subshell keeps the preload away from this script's own adb calls;
+        # exec keeps $! the emulator's pid.
+        (
+            glibc_preload
+            exec setsid "$emulator" -avd "$avd" -port "$port" -no-window -no-audio \
+                -no-boot-anim -no-metrics -no-snapshot-save \
+                -gpu "${ANDROID_HEADLESS_GPU:-swiftshader_indirect}" "${extra[@]}"
+        ) >"$log" 2>&1 </dev/null &
         echo "$!" > "$pidfile"
         note "starting $avd as $serial (log: $log)"
     fi
