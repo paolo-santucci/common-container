@@ -134,7 +134,7 @@ step_avds() {
 }
 
 step_studio() {
-    local tmp launcher icon desktop
+    local tmp launcher wrapper icon desktop
     cc_step "Android Studio ($STUDIO_NAME)"
     if ((WITH_STUDIO == 0)); then
         cc_info "skipped (--no-studio)"
@@ -173,14 +173,34 @@ step_studio() {
     icon="$STUDIO_DIR/bin/studio.svg"
     [[ -f "$icon" ]] || icon="$STUDIO_DIR/bin/studio.png"
     mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
-    ln -sfn "$launcher" "$HOME/.local/bin/android-studio"
+    # A wrapper, not a symlink: the emulators Android Studio starts inherit
+    # its environment, so they get the same glibc preload as android-emulator
+    # (docs/android-dev-support.md, "The emulator crashes"). rm first: older
+    # bootstraps left a symlink into Studio, which > would write through.
+    wrapper="$HOME/.local/bin/android-studio"
+    rm -f "$wrapper"
+    cat > "$wrapper" <<WRAPPER
+#!/usr/bin/env bash
+# Written by android-dev-support-bootstrap: Android Studio with glibc's
+# allocator preloaded for the emulators it starts
+# (ANDROID_EMULATOR_KEEP_TCMALLOC=1: without).
+libc="/lib/\$(uname -m)-linux-gnu/libc.so.6"
+if [[ "\${ANDROID_EMULATOR_KEEP_TCMALLOC:-0}" != 1 && -e "\$libc" ]]; then
+    case ":\${LD_PRELOAD:-}:" in
+        *":\$libc:"*) ;;
+        *) export LD_PRELOAD="\$libc\${LD_PRELOAD:+:\$LD_PRELOAD}" ;;
+    esac
+fi
+exec "$launcher" "\$@"
+WRAPPER
+    chmod 0755 "$wrapper"
     desktop="$HOME/.local/share/applications/android-studio.desktop"
     cat > "$desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Android Studio
 Comment=Android IDE (android-dev-support box)
-Exec=$launcher %f
+Exec=$wrapper %f
 Icon=$icon
 Categories=Development;IDE;
 StartupWMClass=jetbrains-studio
