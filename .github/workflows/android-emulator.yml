@@ -69,6 +69,31 @@ jobs:
             exit 1
           fi
 
+      # No SDK here and --project makes it required: only --skip-android
+      # lets the run pass.
+      - name: --skip-android without the SDK
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/bare"
+          touch "$RUNNER_TEMP/bare/.ccdroid"
+          git -C "$RUNNER_TEMP/bare" init -q
+          sudo chown -R 1000:1000 "$RUNNER_TEMP/bare"
+          smoke() {
+            docker run --rm -v "$RUNNER_TEMP/bare:/workspace" "$IMAGE" \
+              ccdroid-smoke-test --project "$@"
+          }
+          smoke --skip-android | tee "$RUNNER_TEMP/skip.log"
+          grep -q 'SKIP  Android SDK' "$RUNNER_TEMP/skip.log"
+          grep -q 'SKIP  headless emulator' "$RUNNER_TEMP/skip.log"
+          if smoke; then
+            echo "--project passed without the Android SDK" >&2
+            exit 1
+          fi
+          if smoke --skip-android --emulator; then
+            echo "--skip-android was combined with --emulator" >&2
+            exit 1
+          fi
+
       - name: Enable KVM for the test containers
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \

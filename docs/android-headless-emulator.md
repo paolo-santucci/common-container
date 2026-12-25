@@ -154,6 +154,11 @@ warnings: the box was created without `--kvm`.
 screenshot is a real PNG and stops it: a few minutes, and a failure when
 the emulator cannot run there.
 
+`<project>-smoke-test --skip-android` checks neither the SDK nor the
+emulator, only that `android-headless` is on `PATH`: for a container
+bootstrapped with `--skip-android-sdk --skip-android-emulator`. It cannot be
+combined with `--emulator`.
+
 [`android-emulator.yml`](../.github/workflows/android-emulator.yml) runs
 all of this on the fixture with KVM, on every change to the stack and
 **every week**, because the emulator and the system images change on

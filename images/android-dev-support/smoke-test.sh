@@ -48,7 +48,9 @@ cc_smoke_image() {
     cc_android_sdk_smoke
     cc_section "Emulator"
     emulator="${ANDROID_HOME:-$HOME/Android/Sdk}/emulator/emulator"
-    if [[ ! -x "$emulator" ]]; then
+    if ((CC_SKIP_ANDROID)); then
+        cc_skip "emulator and AVDs (--skip-android)"
+    elif [[ ! -x "$emulator" ]]; then
         cc_warn "the emulator is not installed yet: run android-dev-support-bootstrap"
     else
         cc_check "emulator runs (-version)" "$emulator" -version

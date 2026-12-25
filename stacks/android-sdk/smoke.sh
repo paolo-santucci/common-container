@@ -7,14 +7,52 @@
 # stacks/android-sdk/bootstrap.sh installs into the user's home. A missing
 # SDK is a warning for the image alone and a failure from --project on.
 #
+# Option it adds to the smoke test, in every project that sources this file:
+#   --skip-android   for a container without the SDK (bootstrapped with
+#                    --skip-android-sdk, for instance because its licences
+#                    were not accepted): do not check the SDK nor the
+#                    headless emulator (stacks/android-emulator/smoke.sh)
+#
+# The option sets CC_SKIP_ANDROID=1. A project guards with it its own checks
+# that need the SDK (an APK build, NDK_HOME), and reports them with cc_skip:
+#   if ((CC_SKIP_ANDROID)); then
+#       cc_skip "debug APK (--skip-android)"
+#   else
+#       cc_check "debug APK" ./gradlew :app:assembleDebug
+#   fi
+# What the image itself ships for Android (a JDK, Rust targets) stays checked.
+#
 # Uses CC_ANDROID_PACKAGES (the same list the bootstrap installs) and
 # ANDROID_HOME. Sourced after lib/smoke.sh; call cc_android_sdk_smoke.
+
+CC_SKIP_ANDROID=0
+
+cc_android_sdk_smoke_options() {
+    case "$1" in
+        --skip-android) CC_SKIP_ANDROID=1; CC_SHIFT=1 ;;
+    esac
+}
+
+cc_android_sdk_smoke_usage() {
+    cat <<'USAGE'
+  --skip-android
+               do not check what needs the Android SDK (for a container
+               bootstrapped with --skip-android-sdk)
+USAGE
+}
+
+CC_SMOKE_OPTION_HANDLERS+=(cc_android_sdk_smoke_options)
+CC_SMOKE_USAGE_HANDLERS+=(cc_android_sdk_smoke_usage)
 
 cc_android_sdk_smoke() {
     local sdk sdkmanager installed pkg bt
     sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
     sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
     cc_section "Android SDK"
+    if ((CC_SKIP_ANDROID)); then
+        cc_skip "Android SDK (--skip-android)"
+        return 0
+    fi
     if [[ ! -x "$sdkmanager" ]]; then
         cc_missing "Android SDK" "the Android SDK is not installed in $sdk yet: run '$CC_PROJECT-bootstrap'"
         return 0

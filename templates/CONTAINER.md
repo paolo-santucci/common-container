@@ -173,6 +173,10 @@ check and reports all problems at once; warnings do not fail the run.
 @PROJECT@-smoke-test --full       # plus what CI runs
 ```
 
+TODO, with the Android SDK only: `--skip-android`, with any level, leaves out
+what needs the SDK (list the project's own checks), for a container
+bootstrapped with `--skip-android-sdk`.
+
 ## Build the image locally
 
 The build context is the repository root, and the common files come from the

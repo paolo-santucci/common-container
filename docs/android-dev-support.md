@@ -224,7 +224,9 @@ its licence, the emulator (`-version`), that the emulator's Qt `xcb` plugin
 finds every library it links against (the cause of "could not load the Qt
 platform plugin xcb"), the AVDs, KVM (`emulator -accel-check`), that OpenGL
 renders on a GPU and not on `llvmpipe`, and Android Studio. What the
-bootstrap installs is a warning until it is there.
+bootstrap installs is a warning until it is there. `--skip-android` leaves
+out the SDK, the emulator and the AVDs, for a box bootstrapped with
+`--skip-android-sdk`.
 
 ## Update, rebuild, remove
 
