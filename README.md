@@ -81,7 +81,7 @@ and calls its main function.
 | --- | --- | --- |
 | Required | `CC_PROJECT`, `CC_REPO_URL`, `cc_is_checkout DIR` | `CC_PROJECT`, `cc_is_checkout DIR` |
 | Optional | `CC_REPO_BRANCH`, `cc_project_steps`, `CC_OPTION_HANDLERS` / `CC_USAGE_HANDLERS` for extra options | `CC_ENV_VARS`, `CC_EXTRA_TOOLS`, `cc_smoke_image`, `cc_smoke_project`, `CC_SMOKE_OPTION_HANDLERS` |
-| Helpers | `cc_step`, `cc_info`, `cc_todo`, `cc_error`, `cc_ask`, `cc_seed_step` | `cc_section`, `cc_check`, `cc_ok`, `cc_warn`, `cc_bad`, `cc_missing`, `cc_level_at_least`, `cc_seed_smoke` |
+| Helpers | `cc_step`, `cc_info`, `cc_todo`, `cc_error`, `cc_ask`, `cc_seed_step` | `cc_section`, `cc_check`, `cc_ok`, `cc_warn`, `cc_skip`, `cc_bad`, `cc_missing`, `cc_level_at_least`, `cc_seed_smoke` |
 | Entry point | `cc_bootstrap_main "$@"` | `cc_smoke_main "$@"` |
 
 Stack modules add steps and checks: `cc_android_sdk_step`,
@@ -89,7 +89,9 @@ Stack modules add steps and checks: `cc_android_sdk_step`,
 `cc_rust_toolchain_step`, `cc_cargo_seed_step`, `cc_gradle_seed_step`;
 `cc_android_sdk_smoke`, `cc_android_emulator_smoke`, `cc_flutter_smoke`,
 `cc_rust_smoke`, `cc_node_smoke`, `cc_gradle_smoke`. Each file documents its
-functions in its header.
+functions in its header. `stacks/android-sdk/smoke.sh` also adds
+`--skip-android` to the smoke test and sets `CC_SKIP_ANDROID` for the
+project's own checks.
 
 ## Changing this repository
 

@@ -14,6 +14,10 @@
 #   --emulator   also boot the emulator, take a screenshot and stop it
 #                (a few minutes). Fails when the emulator cannot run here.
 #
+# --skip-android (stacks/android-sdk/smoke.sh) skips everything but the
+# android-headless command, which the image ships; it cannot be combined
+# with --emulator.
+#
 # Configuration: as in stacks/android-emulator/config.sh. Sourced after
 # lib/smoke.sh; call cc_android_emulator_smoke from cc_smoke_image.
 
@@ -131,6 +135,13 @@ cc_android_emulator_smoke() {
         cc_ok "android-headless on PATH"
     else
         cc_bad "android-headless" "android-headless is not on PATH: the image must link stacks/android-emulator/android-headless.sh into /usr/local/bin"
+    fi
+    if ((${CC_SKIP_ANDROID:-0})); then
+        cc_skip "headless emulator (--skip-android)"
+        if ((CC_ANDROID_EMULATOR_BOOT)); then
+            cc_bad "--emulator" "--emulator cannot be combined with --skip-android"
+        fi
+        return 0
     fi
     if [[ ! -e /dev/kvm ]]; then
         if ((CC_ANDROID_EMULATOR_BOOT)); then

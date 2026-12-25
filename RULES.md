@@ -217,6 +217,13 @@ A project may add flags for expensive optional checks;
 [stacks/android-emulator](stacks/android-emulator) adds `--emulator`,
 which boots the headless emulator ([section 14](#14-android-emulator)).
 
+A container can live without the Android SDK, for instance because its
+licences were not accepted. [stacks/android-sdk](stacks/android-sdk) adds
+`--skip-android` for it, at any level: the SDK and the emulator are not
+checked. A project's own checks that need the SDK (an APK build, `NDK_HOME`)
+must honour it through `CC_SKIP_ANDROID` and report `SKIP`; everything else,
+including what the image ships for Android, is still checked.
+
 ## 10. Environment profile
 
 `container/profile.sh` is installed as `/etc/profile.d/10-<project>.sh` by

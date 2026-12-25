@@ -54,6 +54,8 @@ fi
 cc_section() { printf '\n%s== %s ==%s\n' "$CC_C_HEAD" "$*" "$CC_C_OFF"; }
 cc_ok()      { CC_PASS=$((CC_PASS + 1)); printf '  %sPASS%s  %s\n' "$CC_C_OK" "$CC_C_OFF" "$*"; }
 cc_warn()    { CC_WARN=$((CC_WARN + 1)); printf '  %sWARN%s  %s\n' "$CC_C_WARN" "$CC_C_OFF" "$*"; }
+# cc_skip TEXT: something an option told the run not to check; not counted.
+cc_skip()    { printf '  SKIP  %s\n' "$*"; }
 # cc_bad NAME [EXPLANATION]: a failed check; the explanation is what is printed.
 cc_bad()     { CC_FAIL=$((CC_FAIL + 1)); CC_FAILED_CHECKS+=("[$1]"); printf '  %sFAIL%s  %s\n' "$CC_C_FAIL" "$CC_C_OFF" "${2:-$1}"; }
 
