@@ -232,10 +232,22 @@ set, and set variables that depend on `$HOME` (an SDK in the home), which
 `.github/workflows/container.yml` (template:
 [templates/container.yml](templates/container.yml)) must:
 
-- run on pushes to the default branch (and to the development branch when
-  work happens elsewhere), on pull requests, weekly (security updates,
-  floating toolchains) and on demand, filtered on the paths that change the
-  image;
+- run **only when the container changes, weekly and on demand**, never
+  because the application changed: pushes to the default branch (and to the
+  development branch when work happens elsewhere) and pull requests are
+  filtered on the paths that define the image; a weekly `schedule` picks up
+  security updates and floating toolchains; `workflow_dispatch` covers the
+  rest. The paths are:
+  - `container/**` (the `container/common` submodule included),
+    `.dockerignore`, `.gitmodules` and the workflow itself;
+  - the **toolchain pins** the Containerfile installs from, because a change
+    there is a different image: `rust-toolchain.toml`, `.flutter-version`,
+    `gradle/wrapper/gradle-wrapper.properties`, and similar;
+  - never the project's sources, scripts outside `container/`, or the
+    manifests and lockfiles the image copies only to fill a seed
+    (`Cargo.lock`, `pubspec.lock`, `package.json`, ...): a seed that lags
+    behind is refreshed by the weekly run, the bootstrap and the package
+    manager, and the project's own CI tests the code;
 - check out **with submodules**;
 - lint `container/*.sh` with shellcheck;
 - build once with Buildx (GitHub Actions cache, scope `container`) and test

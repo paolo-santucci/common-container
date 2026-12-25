@@ -61,6 +61,11 @@ The project has this repository as a submodule in `container/common`.
   option is used only by the user or by CI inside a throwaway container.
 - **No secrets**, no sudo for the development user, SELinux stays on
   (RULES.md section 13).
+- **Container CI runs only when the container changes, weekly and on
+  demand** (RULES.md section 11): push and pull-request paths cover
+  `container/**`, `.dockerignore`, `.gitmodules`, the workflow and the
+  toolchain pins the image installs from, never sources, scripts or
+  seed-only manifests.
 - **Rules change by pull request**, like code. When a rule changes, update
   RULES.md, the templates and AGENTS.md together.
 
